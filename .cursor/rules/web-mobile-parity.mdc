@@ -1,0 +1,30 @@
+---
+description: Web and mobile must stay in feature parity via shared backend and packages
+alwaysApply: true
+---
+
+# Web + Mobile Feature Parity
+
+This project has **one common backend** and **two clients**: web (React/Next.js) and mobile (React Native Expo).
+
+## Golden rule
+
+When a feature ships on web or mobile, it must work the same on the other client unless explicitly marked platform-only.
+
+## How to implement
+
+1. **Backend first** — Add API routes, types, and business logic in the shared backend before UI.
+2. **Shared packages** — Put types, API client, validation (Zod), and hooks in `packages/shared`. Both clients import from here.
+3. **Both UIs** — Implement the same screens/flows in `apps/web` and `apps/mobile` in the same PR.
+4. **AI settings** — Provider, model, temperature, and saved presets live in the backend/DB; clients only read and update via API.
+
+## Provider abstraction
+
+All AI calls go through one backend service with a pluggable provider interface (Sarvam, OpenAI, Anthropic). Never call provider APIs directly from web or mobile.
+
+## Checklist before marking done
+
+- [ ] API endpoint exists and is documented in shared types
+- [ ] Web UI implemented
+- [ ] Mobile UI implemented
+- [ ] Same behavior and error handling on both clients

@@ -1,0 +1,48 @@
+---
+description: Monorepo structure and stack for AI dev assistant app
+alwaysApply: true
+---
+
+# Project Architecture
+
+## Stack
+
+- **Monorepo**: Turborepo
+- **Web**: Next.js (landing + chat), deployed on Vercel
+- **Mobile**: Expo (React Native)
+- **Backend**: Next.js API routes or `apps/api` — single source of truth for both clients
+- **DB**: MongoDB (user settings, chat history, AI presets) via Mongoose
+- **AI (default)**: Sarvam (`sarvam-30b`, `sarvam-105b`) via OpenAI-compatible API
+
+## Repo layout
+
+```
+apps/web/          # Next.js
+apps/mobile/       # Expo
+apps/api/          # Optional separate API service
+packages/shared/   # Types, API client, Zod schemas
+packages/ai/       # Provider abstraction (Sarvam, OpenAI, Anthropic)
+packages/db/       # Mongoose models and DB connection
+```
+
+## MongoDB collections
+
+- `users` — auth, encrypted GitHub/Vercel tokens
+- `aiPresets` — saved provider/model/settings per user
+- `conversations` — chat threads
+- `messages` — chat messages (or embed in conversations)
+- `agentRuns` — git agent job status, branch, commit, deploy URL
+
+## Git + deploy agent
+
+Git operations (clone, branch, commit, push) run **only on the backend** in a sandboxed worker — never in the browser or on-device.
+
+- Store GitHub/Vercel tokens encrypted server-side
+- Vercel auto-deploys when the agent pushes to the connected repo branch
+- Agent uses tool-calling: read files, edit, run tests, git commit/push
+
+## Security
+
+- API keys and git tokens never ship to clients
+- Authenticate users before agent or git actions
+- Require explicit user approval before push/deploy

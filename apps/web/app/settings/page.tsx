@@ -1,5 +1,6 @@
 "use client";
 
+import { RequireAuth } from "@/components/require-auth";
 import { createApiClient } from "@myapp/shared";
 import type { AIPreset, AIProviderId, ProviderInfo, ReasoningEffort } from "@myapp/shared";
 import { useCallback, useEffect, useState } from "react";
@@ -17,6 +18,14 @@ const emptyForm = {
 };
 
 export default function SettingsPage() {
+  return (
+    <RequireAuth>
+      <SettingsContent />
+    </RequireAuth>
+  );
+}
+
+function SettingsContent() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [presets, setPresets] = useState<AIPreset[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -32,7 +41,12 @@ export default function SettingsPage() {
       setProviders(providerList);
       setPresets(presetList);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load settings");
+      const message = e instanceof Error ? e.message : "Failed to load settings";
+      setError(
+        message === "Unauthorized"
+          ? "Please sign in first."
+          : message
+      );
     }
   }, []);
 

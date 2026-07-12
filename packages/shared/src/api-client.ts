@@ -20,6 +20,17 @@ import type {
   VercelConnectInput,
 } from "./schemas";
 
+export interface ChatStreamChunk {
+  content?: string;
+  agentRunId?: string;
+  conversationId?: string;
+  usage?: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}
+
 export class ApiClient {
   constructor(
     private baseUrl: string,
@@ -181,7 +192,9 @@ export class ApiClient {
     });
   }
 
-  async *streamChat(input: ChatRequest): AsyncGenerator<string> {
+  async *streamChatEvents(
+    input: ChatRequest
+  ): AsyncGenerator<ChatStreamChunk> {
     const response = await fetch(`${this.baseUrl}/api/chat`, {
       method: "POST",
       credentials: "include",
@@ -215,14 +228,20 @@ export class ApiClient {
         const data = line.slice(6);
         if (data === "[DONE]") return;
         try {
-          const parsed = JSON.parse(data);
-          if (parsed.content) yield parsed.content;
+          const parsed = JSON.parse(data) as ChatStreamChunk & { error?: string };
           if (parsed.error) throw new Error(parsed.error);
+          yield parsed;
         } catch (e) {
           if (e instanceof SyntaxError) continue;
           throw e;
         }
       }
+    }
+  }
+
+  async *streamChat(input: ChatRequest): AsyncGenerator<string> {
+    for await (const chunk of this.streamChatEvents(input)) {
+      if (chunk.content) yield chunk.content;
     }
   }
 }

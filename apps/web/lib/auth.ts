@@ -1,10 +1,19 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { connectDB, User, type UserDocument } from "@myapp/db";
 import type { AuthUser } from "@myapp/shared";
 
 const COOKIE_NAME = "myapp_session";
 const EXPIRY = "7d";
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 60 * 60 * 24 * 7,
+};
 
 function getSecret() {
   const secret = process.env.AUTH_SECRET;
@@ -76,13 +85,15 @@ export async function getAuthUser(
 
 export async function setSessionCookie(token: string) {
   const cookieStore = await cookies();
-  cookieStore.set(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 7,
-  });
+  cookieStore.set(COOKIE_NAME, token, cookieOptions);
+}
+
+export function attachSessionCookie(
+  response: NextResponse,
+  token: string
+): NextResponse {
+  response.cookies.set(COOKIE_NAME, token, cookieOptions);
+  return response;
 }
 
 export async function clearSessionCookie() {

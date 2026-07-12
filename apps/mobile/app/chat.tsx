@@ -1,7 +1,13 @@
 import { createAuthenticatedClient } from "@/lib/auth";
-import type { AIPreset, ChatMessage } from "@myapp/shared";
+import { TokenUsageBar } from "@/components/token-usage-bar";
+import type { AgentRun, AIPreset, ChatMessage } from "@myapp/shared";
+import {
+  formatAgentRunMessage,
+  isDevRequest,
+  shouldRunAgent,
+  sumMessageTokens,
+} from "@myapp/shared";
 import { colors, spacing } from "@/lib/theme";
-import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,7 +16,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -22,9 +27,19 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [devMode, setDevMode] = useState(false);
   const [error, setError] = useState<string>();
+  const [sessionTokens, setSessionTokens] = useState(0);
+  const [lastRequestTokens, setLastRequestTokens] = useState<number>();
+  const [activeRun, setActiveRun] = useState<AgentRun | null>(null);
+  const [runMessageIndex, setRunMessageIndex] = useState<number | null>(null);
+  const [acting, setActing] = useState(false);
   const listRef = useRef<FlatList>(null);
+
+  const selectedPreset = presets.find((p) => p.id === selectedPresetId);
+
+  useEffect(() => {
+    setSessionTokens(sumMessageTokens(messages));
+  }, [messages]);
 
   useEffect(() => {
     createAuthenticatedClient()
@@ -37,6 +52,39 @@ export default function ChatScreen() {
       .catch((e) => setError(e.message));
   }, []);
 
+  useEffect(() => {
+    if (
+      !activeRun ||
+      ["completed", "failed", "rejected"].includes(activeRun.status) ||
+      runMessageIndex === null
+    ) {
+      return;
+    }
+
+    setMessages((prev) => {
+      const updated = [...prev];
+      if (updated[runMessageIndex]) {
+        updated[runMessageIndex] = {
+          role: "assistant",
+          content: formatAgentRunMessage(activeRun),
+        };
+      }
+      return updated;
+    });
+
+    const interval = setInterval(async () => {
+      try {
+        const api = await createAuthenticatedClient();
+        const run = await api.getAgentRun(activeRun.id);
+        setActiveRun(run);
+      } catch {
+        // ignore poll errors
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [activeRun, runMessageIndex]);
+
   const sendMessage = useCallback(async () => {
     if (!input.trim() || loading) return;
 
@@ -44,6 +92,10 @@ export default function ChatScreen() {
     setInput("");
     setError(undefined);
     setLoading(true);
+    setRunMessageIndex(null);
+    setActiveRun(null);
+
+    const assistantIndex = messages.length + 1;
     setMessages((prev) => [
       ...prev,
       { role: "user", content: userMessage },
@@ -53,24 +105,28 @@ export default function ChatScreen() {
     try {
       const api = await createAuthenticatedClient();
       let fullContent = "";
-      for await (const chunk of api.streamChat({
+      for await (const chunk of api.streamChatEvents({
         message: userMessage,
         presetId: selectedPresetId || undefined,
-        devMode,
       })) {
-        fullContent += chunk;
-        setMessages((prev) => {
-          const updated = [...prev];
-          updated[updated.length - 1] = {
-            role: "assistant",
-            content: fullContent,
-          };
-          return updated;
-        });
-
-        const match = fullContent.match(/\/agent\/([a-f0-9]+)/);
-        if (match) {
-          router.push(`/agent/${match[1]}`);
+        if (chunk.agentRunId) {
+          const run = await api.getAgentRun(chunk.agentRunId);
+          setActiveRun(run);
+          setRunMessageIndex(assistantIndex);
+        }
+        if (chunk.content) {
+          fullContent += chunk.content;
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[assistantIndex] = {
+              role: "assistant",
+              content: fullContent,
+            };
+            return updated;
+          });
+        }
+        if (chunk.usage) {
+          setLastRequestTokens(chunk.usage.totalTokens);
         }
       }
     } catch (e) {
@@ -79,7 +135,35 @@ export default function ChatScreen() {
     } finally {
       setLoading(false);
     }
-  }, [input, loading, selectedPresetId, devMode]);
+  }, [input, loading, selectedPresetId, messages.length]);
+
+  async function approveRun() {
+    if (!activeRun) return;
+    setActing(true);
+    try {
+      const api = await createAuthenticatedClient();
+      const updated = await api.approveAgentRun(activeRun.id);
+      setActiveRun(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Approve failed");
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function rejectRun() {
+    if (!activeRun) return;
+    setActing(true);
+    try {
+      const api = await createAuthenticatedClient();
+      const updated = await api.rejectAgentRun(activeRun.id);
+      setActiveRun(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reject failed");
+    } finally {
+      setActing(false);
+    }
+  }
 
   return (
     <KeyboardAvoidingView
@@ -87,14 +171,11 @@ export default function ChatScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={90}
     >
-      <View style={styles.devRow}>
-        <Text style={styles.devLabel}>Dev mode</Text>
-        <Switch
-          value={devMode}
-          onValueChange={setDevMode}
-          trackColor={{ true: colors.accent }}
-        />
-      </View>
+      <TokenUsageBar
+        preset={selectedPreset}
+        sessionTokens={sessionTokens}
+        lastRequestTokens={lastRequestTokens}
+      />
 
       {presets.length === 0 && (
         <View style={styles.banner}>
@@ -117,24 +198,48 @@ export default function ChatScreen() {
         contentContainerStyle={styles.messageList}
         onContentSizeChange={() => listRef.current?.scrollToEnd()}
         ListEmptyComponent={
-          <Text style={styles.empty}>Ask anything or enable dev mode.</Text>
+          <Text style={styles.empty}>
+            Ask anything. For code changes, describe what to build — progress stays
+            in chat.
+          </Text>
         }
         renderItem={({ item, index }) => (
-          <View
-            style={[
-              styles.bubble,
-              item.role === "user" ? styles.userBubble : styles.assistantBubble,
-            ]}
-          >
-            <Text
+          <View>
+            <View
               style={[
-                styles.bubbleText,
-                item.role === "user" && styles.userBubbleText,
+                styles.bubble,
+                item.role === "user" ? styles.userBubble : styles.assistantBubble,
               ]}
             >
-              {item.content ||
-                (loading && index === messages.length - 1 ? "..." : "")}
-            </Text>
+              <Text
+                style={[
+                  styles.bubbleText,
+                  item.role === "user" && styles.userBubbleText,
+                ]}
+              >
+                {item.content ||
+                  (loading && index === messages.length - 1 ? "..." : "")}
+              </Text>
+            </View>
+            {index === runMessageIndex &&
+              activeRun?.status === "awaiting_approval" && (
+                <View style={styles.actionRow}>
+                  <Pressable
+                    style={[styles.approveBtn, acting && styles.disabled]}
+                    onPress={approveRun}
+                    disabled={acting}
+                  >
+                    <Text style={styles.approveText}>Approve & Push</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.rejectBtn, acting && styles.disabled]}
+                    onPress={rejectRun}
+                    disabled={acting}
+                  >
+                    <Text style={styles.rejectText}>Reject</Text>
+                  </Pressable>
+                </View>
+              )}
           </View>
         )}
       />
@@ -144,7 +249,11 @@ export default function ChatScreen() {
           style={styles.input}
           value={input}
           onChangeText={setInput}
-          placeholder="Type your message..."
+          placeholder={
+            shouldRunAgent(input)
+              ? "Build request..."
+              : "Ask a question or request a change..."
+          }
           placeholderTextColor={colors.muted}
           editable={!loading && presets.length > 0}
           multiline
@@ -157,7 +266,9 @@ export default function ChatScreen() {
           {loading ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={styles.sendText}>Send</Text>
+            <Text style={styles.sendText}>
+              {isDevRequest(input) ? "Build" : "Send"}
+            </Text>
           )}
         </Pressable>
       </View>
@@ -167,16 +278,6 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  devRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  devLabel: { color: colors.muted, fontSize: 13 },
   banner: {
     backgroundColor: "rgba(251,191,36,0.15)",
     padding: spacing.sm,
@@ -208,6 +309,27 @@ const styles = StyleSheet.create({
   },
   bubbleText: { color: colors.foreground, fontSize: 14, lineHeight: 20 },
   userBubbleText: { color: "#fff" },
+  actionRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+    paddingLeft: spacing.sm,
+  },
+  approveBtn: {
+    backgroundColor: "#16a34a",
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  approveText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  rejectBtn: {
+    borderWidth: 1,
+    borderColor: colors.error,
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  rejectText: { color: colors.error, fontSize: 12 },
   inputRow: {
     flexDirection: "row",
     gap: spacing.sm,

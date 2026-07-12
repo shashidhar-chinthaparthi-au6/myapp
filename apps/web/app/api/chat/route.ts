@@ -1,7 +1,12 @@
 import { runAgentJob, type AgentConfig } from "@myapp/agent";
 import { providerRegistry } from "@myapp/ai";
 import { AIPreset, AgentRun, Conversation } from "@myapp/db";
-import { chatRequestSchema } from "@myapp/shared";
+import {
+  chatRequestSchema,
+  estimateTokens,
+  getOutputTokenLimit,
+  shouldRunAgent,
+} from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { getGitHubToken, getVercelToken } from "@/lib/tokens";
@@ -22,7 +27,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { message, conversationId, presetId, devMode } = parsed.data;
+    const { message, conversationId, presetId } = parsed.data;
 
     let preset = presetId
       ? await AIPreset.findOne({ _id: presetId, userId: user._id })
@@ -42,10 +47,13 @@ export async function POST(request: Request) {
       );
     }
 
-    if (devMode) {
+    if (shouldRunAgent(message)) {
       if (!user.connectedRepo) {
         return NextResponse.json(
-          { error: "Connect a GitHub repo in Integrations first" },
+          {
+            error:
+              "Connect your GitHub repo in Integrations first, then ask again. Example: 'create a sidebar with profile'",
+          },
           { status: 400 }
         );
       }
@@ -89,7 +97,7 @@ export async function POST(request: Request) {
           controller.enqueue(
             encoder.encode(
               `data: ${JSON.stringify({
-                content: `🚀 Dev agent started for **${user.connectedRepo!.fullName}**.\n\nTrack progress: /agent/${run._id.toString()}`,
+                content: `Starting code agent for \`${user.connectedRepo!.fullName}\`…\n\nI'll update this chat with progress, then ask you to approve before push/deploy.`,
                 agentRunId: run._id.toString(),
               })}\n\n`
             )
@@ -143,7 +151,10 @@ export async function POST(request: Request) {
           const generator = provider.chat(conversation!.messages, {
             model: preset!.model,
             temperature: preset!.temperature,
-            maxTokens: preset!.maxTokens ?? undefined,
+            maxTokens: getOutputTokenLimit(
+              preset!.model,
+              preset!.maxTokens ?? undefined
+            ),
             reasoningEffort: preset!.reasoningEffort ?? undefined,
           });
 
@@ -160,10 +171,23 @@ export async function POST(request: Request) {
           });
           await conversation!.save();
 
+          const promptTokens = estimateTokens(
+            conversation!.messages
+              .slice(0, -1)
+              .map((m: { content: string }) => m.content)
+              .join("\n")
+          );
+          const completionTokens = estimateTokens(assistantContent);
+
           controller.enqueue(
             encoder.encode(
               `data: ${JSON.stringify({
                 conversationId: conversation!._id.toString(),
+                usage: {
+                  promptTokens,
+                  completionTokens,
+                  totalTokens: promptTokens + completionTokens,
+                },
               })}\n\n`
             )
           );

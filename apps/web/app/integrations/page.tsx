@@ -1,5 +1,6 @@
 "use client";
 
+import { RequireAuth } from "@/components/require-auth";
 import { createApiClient } from "@myapp/shared";
 import type { GitHubRepo, IntegrationStatus, VercelProject } from "@myapp/shared";
 import { useCallback, useEffect, useState } from "react";
@@ -7,6 +8,14 @@ import { useCallback, useEffect, useState } from "react";
 const api = createApiClient("");
 
 export default function IntegrationsPage() {
+  return (
+    <RequireAuth>
+      <IntegrationsContent />
+    </RequireAuth>
+  );
+}
+
+function IntegrationsContent() {
   const [status, setStatus] = useState<IntegrationStatus | null>(null);
   const [repos, setRepos] = useState<GitHubRepo[]>([]);
   const [projects, setProjects] = useState<VercelProject[]>([]);

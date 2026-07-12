@@ -1,10 +1,7 @@
 import { connectDB, User } from "@myapp/db";
 import { exchangeGitHubCode, getGitHubUser } from "@myapp/git";
 import { NextResponse } from "next/server";
-import {
-  createSessionToken,
-  setSessionCookie,
-} from "@/lib/auth";
+import { attachSessionCookie, createSessionToken } from "@/lib/auth";
 import { encryptToken } from "@/lib/tokens";
 
 export async function GET(request: Request) {
@@ -31,28 +28,30 @@ export async function GET(request: Request) {
       user = await User.findOne({ email: ghUser.email.toLowerCase() });
     }
 
+    const userData = {
+      githubId: String(ghUser.id),
+      githubUsername: ghUser.login,
+      name: ghUser.name ?? ghUser.login,
+      image: ghUser.avatarUrl,
+      githubTokenEncrypted: encryptToken(accessToken),
+    };
+
     if (user) {
-      user.githubId = String(ghUser.id);
-      user.githubUsername = ghUser.login;
-      user.name = ghUser.name ?? ghUser.login;
-      user.image = ghUser.avatarUrl;
-      user.githubTokenEncrypted = encryptToken(accessToken);
-      await user.save();
+      user = await User.findByIdAndUpdate(user._id, userData, { new: true });
     } else {
       user = await User.create({
         email: ghUser.email.toLowerCase(),
-        name: ghUser.name ?? ghUser.login,
-        image: ghUser.avatarUrl,
-        githubId: String(ghUser.id),
-        githubUsername: ghUser.login,
-        githubTokenEncrypted: encryptToken(accessToken),
+        ...userData,
       });
     }
 
-    const token = await createSessionToken(user._id.toString());
-    await setSessionCookie(token);
+    if (!user) {
+      throw new Error("Failed to create user session");
+    }
 
-    return NextResponse.redirect(`${appUrl}/integrations`);
+    const token = await createSessionToken(user._id.toString());
+    const response = NextResponse.redirect(`${appUrl}/integrations`);
+    return attachSessionCookie(response, token);
   } catch (error) {
     const msg = error instanceof Error ? error.message : "auth_failed";
     return NextResponse.redirect(

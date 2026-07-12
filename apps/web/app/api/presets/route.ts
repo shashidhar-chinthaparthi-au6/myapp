@@ -1,5 +1,5 @@
 import { AIPreset } from "@myapp/db";
-import { createPresetSchema } from "@myapp/shared";
+import { createPresetSchema, getOutputTokenLimit } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { toPresetResponse } from "@/lib/serializers";
@@ -49,6 +49,9 @@ export async function POST(request: Request) {
     const preset = await AIPreset.create({
       userId: user._id,
       ...input,
+      maxTokens: input.maxTokens
+        ? getOutputTokenLimit(input.model, input.maxTokens)
+        : getOutputTokenLimit(input.model),
       isDefault: input.isDefault ?? false,
     });
 

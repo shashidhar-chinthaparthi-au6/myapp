@@ -1,5 +1,5 @@
 import { AIPreset } from "@myapp/db";
-import { updatePresetSchema } from "@myapp/shared";
+import { getOutputTokenLimit, updatePresetSchema } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { toPresetResponse } from "@/lib/serializers";
@@ -23,6 +23,16 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const input = parsed.data;
+
+    const existing = await AIPreset.findOne({ _id: id, userId: user._id });
+    if (!existing) {
+      return NextResponse.json({ error: "Preset not found" }, { status: 404 });
+    }
+
+    const model = input.model ?? existing.model;
+    if (input.maxTokens !== undefined) {
+      input.maxTokens = getOutputTokenLimit(model, input.maxTokens);
+    }
 
     if (input.isDefault) {
       await AIPreset.updateMany(

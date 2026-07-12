@@ -1,4 +1,5 @@
 import type { ChatMessage, ChatOptions, AIProvider } from "../types";
+import { getOutputTokenLimit } from "@myapp/shared";
 
 const SARVAM_BASE_URL = "https://api.sarvam.ai/v1";
 
@@ -29,9 +30,8 @@ export class SarvamProvider implements AIProvider {
       messages,
       temperature: options.temperature ?? 0.5,
       stream: true,
+      max_tokens: getOutputTokenLimit(options.model, options.maxTokens),
     };
-
-    if (options.maxTokens) body.max_tokens = options.maxTokens;
     if (options.reasoningEffort) {
       body.reasoning_effort = options.reasoningEffort;
     }

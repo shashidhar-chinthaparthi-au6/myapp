@@ -9,16 +9,20 @@ export interface RepoSandbox {
   cleanup: () => Promise<void>;
 }
 
+/** Strip embedded credentials and attach a URL-safe GitHub token. */
+export function withGitHubToken(url: string, token: string): string {
+  const clean = url.replace(/^https:\/\/[^@/]+@/, "https://");
+  const encoded = encodeURIComponent(token);
+  return clean.replace("https://", `https://x-access-token:${encoded}@`);
+}
+
 export async function createSandbox(
   repoUrl: string,
   token: string,
   branch?: string
 ): Promise<RepoSandbox> {
   const dir = await mkdtemp(join(tmpdir(), "myapp-agent-"));
-  const authUrl = repoUrl.replace(
-    "https://",
-    `https://x-access-token:${token}@`
-  );
+  const authUrl = withGitHubToken(repoUrl, token);
 
   const git = simpleGit();
   await git.clone(authUrl, dir, ["--depth", "1"]);
@@ -92,10 +96,7 @@ export async function commitAndPush(
   const remotes = await git.getRemotes(true);
   const origin = remotes.find((r) => r.name === "origin");
   if (origin?.refs?.fetch) {
-    const pushUrl = origin.refs.fetch.replace(
-      "https://",
-      `https://x-access-token:${token}@`
-    );
+    const pushUrl = withGitHubToken(origin.refs.fetch, token);
     await git.push(pushUrl, branch);
   } else {
     await git.push("origin", branch);

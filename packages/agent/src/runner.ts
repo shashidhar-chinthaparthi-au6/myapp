@@ -10,6 +10,7 @@ import {
   commitAndPush,
 } from "@myapp/git";
 import type { AIProviderId } from "@myapp/shared";
+import { getOutputTokenLimit } from "@myapp/shared";
 
 export interface AgentConfig {
   runId: string;
@@ -77,10 +78,13 @@ async function generatePlan(
   ];
 
   let raw = "";
+  const maxTokens = getOutputTokenLimit(config.model);
+
   for await (const chunk of provider.chat(messages, {
     model: config.model,
     temperature: config.temperature ?? 0.3,
-    maxTokens: 8192,
+    maxTokens,
+    reasoningEffort: "low",
   })) {
     raw += chunk;
   }

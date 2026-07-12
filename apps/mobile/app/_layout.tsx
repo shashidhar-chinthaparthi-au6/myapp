@@ -24,6 +24,7 @@ export default function RootLayout() {
         <Tabs.Screen name="settings" options={{ title: "Settings" }} />
         <Tabs.Screen name="login" options={{ href: null }} />
         <Tabs.Screen name="agent/[id]" options={{ href: null, title: "Agent Run" }} />
+        <Tabs.Screen name="homepage" options={{ title: "Home Page" }} />
       </Tabs>
     </>
   );

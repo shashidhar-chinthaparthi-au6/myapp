@@ -1,9 +1,13 @@
-import { connectDB, User } from "@myapp/db";
-import { exchangeGitHubCode, getGitHubUser } from "@myapp/git";
+import {
+  exchangeOAuthCode,
+  fetchOAuthProfile,
+  isOAuthProvider,
+} from "@myapp/auth";
 import { mobileAuthSchema } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { createSessionToken, toAuthUser } from "@/lib/auth";
-import { encryptToken } from "@/lib/tokens";
+import { resolveOAuthCredentials } from "@/lib/oauth-credentials";
+import { upsertOAuthUser } from "@/lib/users";
 
 export async function POST(request: Request) {
   try {
@@ -13,41 +17,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid input" }, { status: 400 });
     }
 
-    const { accessToken } = await exchangeGitHubCode(parsed.data.code);
-    const ghUser = await getGitHubUser(accessToken);
+    const { code, provider, redirectUri } = parsed.data;
+    if (!isOAuthProvider(provider)) {
+      return NextResponse.json({ error: "Unknown provider" }, { status: 400 });
+    }
 
-    if (!ghUser.email) {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    const callbackUri =
+      redirectUri ?? `${appUrl}/api/auth/${provider}/callback`;
+
+    const credentials = await resolveOAuthCredentials(provider);
+    if (!credentials) {
       return NextResponse.json(
-        { error: "GitHub account has no email" },
+        { error: `${provider} OAuth is not configured` },
         { status: 400 }
       );
     }
 
-    await connectDB();
-
-    let user = await User.findOne({ githubId: String(ghUser.id) });
-    if (!user) {
-      user = await User.findOne({ email: ghUser.email.toLowerCase() });
-    }
-
-    if (user) {
-      user.githubId = String(ghUser.id);
-      user.githubUsername = ghUser.login;
-      user.name = ghUser.name ?? ghUser.login;
-      user.image = ghUser.avatarUrl;
-      user.githubTokenEncrypted = encryptToken(accessToken);
-      await user.save();
-    } else {
-      user = await User.create({
-        email: ghUser.email.toLowerCase(),
-        name: ghUser.name ?? ghUser.login,
-        image: ghUser.avatarUrl,
-        githubId: String(ghUser.id),
-        githubUsername: ghUser.login,
-        githubTokenEncrypted: encryptToken(accessToken),
-      });
-    }
-
+    const accessToken = await exchangeOAuthCode(
+      provider,
+      code,
+      callbackUri,
+      credentials
+    );
+    const profile = await fetchOAuthProfile(provider, accessToken);
+    const user = await upsertOAuthUser(profile);
     const token = await createSessionToken(user._id.toString());
 
     return NextResponse.json({

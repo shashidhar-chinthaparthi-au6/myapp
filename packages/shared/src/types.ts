@@ -1,4 +1,4 @@
-export type AIProviderId = "sarvam" | "openai" | "anthropic";
+export type AIProviderId = "sarvam" | "anthropic";
 
 export type ReasoningEffort = "low" | "medium" | "high";
 
@@ -8,6 +8,40 @@ export interface ChatMessage {
   role: MessageRole;
   content: string;
 }
+
+export interface TodoChatMcqOption {
+  id: string;
+  label: string;
+}
+
+export interface TodoChatMcq {
+  question: string;
+  field: string;
+  options: TodoChatMcqOption[];
+}
+
+export interface TodoChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export type TodoChatResponseType =
+  | "message"
+  | "mcq"
+  | "todo_created"
+  | "todos_created";
+
+export interface TodoChatResponse {
+  type: TodoChatResponseType;
+  message: string;
+  mcq?: TodoChatMcq;
+  todo?: Todo;
+  todos?: Todo[];
+}
+
+export type TodoCategory = "personal" | "work";
+
+export type TodoStatus = "todo" | "in_progress" | "done";
 
 export interface ModelInfo {
   id: string;
@@ -22,7 +56,8 @@ export interface ProviderInfo {
   configured: boolean;
 }
 
-export interface AIPreset {
+/** AI agent configuration — multiple per user, scoped to personal or work. */
+export interface AgentConfig {
   id: string;
   name: string;
   provider: AIProviderId;
@@ -30,29 +65,59 @@ export interface AIPreset {
   temperature: number;
   maxTokens?: number;
   reasoningEffort?: ReasoningEffort;
+  category: TodoCategory;
+  systemPrompt?: string;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ConversationSummary {
+/** @deprecated Use AgentConfig */
+export type AIPreset = AgentConfig;
+
+export interface Todo {
   id: string;
   title: string;
-  presetId?: string;
-  messageCount: number;
+  description: string;
+  category: TodoCategory;
+  status: TodoStatus;
+  agentConfigId?: string;
+  commentCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Conversation extends ConversationSummary {
-  messages: ChatMessage[];
+export interface TodoDetail extends Todo {
+  comments: Comment[];
 }
 
-export interface ChatRequest {
-  message: string;
-  conversationId?: string;
-  presetId?: string;
-  devMode?: boolean;
+export interface Comment {
+  id: string;
+  todoId: string;
+  content: string;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OAuthProviderId = "google" | "github" | "facebook" | "instagram";
+
+export interface AuthProviderInfo {
+  id: "email" | OAuthProviderId;
+  name: string;
+  configured: boolean;
+  clientId?: string;
+}
+
+export interface OAuthProviderSetting {
+  provider: OAuthProviderId;
+  name: string;
+  clientId: string;
+  hasSecret: boolean;
+  enabled: boolean;
+  configured: boolean;
+  source: "database" | "environment" | "none";
+  callbackUrl: string;
 }
 
 export interface AuthUser {
@@ -61,70 +126,6 @@ export interface AuthUser {
   name?: string;
   image?: string;
   githubUsername?: string;
-}
-
-export interface ConnectedRepo {
-  id: number;
-  owner: string;
-  name: string;
-  fullName: string;
-  defaultBranch: string;
-  url: string;
-}
-
-export interface IntegrationStatus {
-  github: {
-    connected: boolean;
-    username?: string;
-  };
-  vercel: {
-    connected: boolean;
-    projectName?: string;
-  };
-  repo?: ConnectedRepo;
-}
-
-export interface GitHubRepo {
-  id: number;
-  name: string;
-  fullName: string;
-  owner: string;
-  defaultBranch: string;
-  url: string;
-  private: boolean;
-}
-
-export interface VercelProject {
-  id: string;
-  name: string;
-  framework: string | null;
-}
-
-export type AgentRunStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "awaiting_approval"
-  | "rejected";
-
-export interface AgentRun {
-  id: string;
-  prompt: string;
-  status: AgentRunStatus;
-  repoUrl?: string;
-  repoFullName?: string;
-  branch?: string;
-  commitSha?: string;
-  commitMessage?: string;
-  diffSummary?: string;
-  diffContent?: string;
-  deployUrl?: string;
-  logs: string[];
-  error?: string;
-  approvedAt?: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface ApiError {

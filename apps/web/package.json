@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@myapp/agent": "*",
+    "@myapp/auth": "*",
     "@myapp/ai": "*",
     "@myapp/crypto": "*",
     "@myapp/db": "*",

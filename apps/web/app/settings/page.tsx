@@ -2,7 +2,13 @@
 
 import { RequireAuth } from "@/components/require-auth";
 import { createApiClient } from "@myapp/shared";
-import type { AIPreset, AIProviderId, ProviderInfo, ReasoningEffort } from "@myapp/shared";
+import type {
+  AgentConfig,
+  AIProviderId,
+  ProviderInfo,
+  ReasoningEffort,
+  TodoCategory,
+} from "@myapp/shared";
 import { useCallback, useEffect, useState } from "react";
 
 const api = createApiClient("");
@@ -12,9 +18,10 @@ const emptyForm = {
   provider: "sarvam" as AIProviderId,
   model: "sarvam-30b",
   temperature: 0.5,
-  maxTokens: 4096,
+  category: "personal" as TodoCategory,
+  systemPrompt: "",
   reasoningEffort: "low" as ReasoningEffort,
-  isDefault: true,
+  isDefault: false,
 };
 
 export default function SettingsPage() {
@@ -27,26 +34,22 @@ export default function SettingsPage() {
 
 function SettingsContent() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [presets, setPresets] = useState<AIPreset[]>([]);
+  const [configs, setConfigs] = useState<AgentConfig[]>([]);
+  const [filter, setFilter] = useState<TodoCategory>("personal");
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [providerList, presetList] = await Promise.all([
+      const [providerList, configList] = await Promise.all([
         api.getProviders(),
-        api.getPresets(),
+        api.getAgentConfigs(),
       ]);
       setProviders(providerList);
-      setPresets(presetList);
+      setConfigs(configList);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Failed to load settings";
-      setError(
-        message === "Unauthorized"
-          ? "Please sign in first."
-          : message
-      );
+      setError(e instanceof Error ? e.message : "Failed to load");
     }
   }, []);
 
@@ -55,17 +58,18 @@ function SettingsContent() {
   }, [load]);
 
   const selectedProvider = providers.find((p) => p.id === form.provider);
+  const filtered = configs.filter((c) => c.category === filter);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(undefined);
     try {
-      await api.createPreset(form);
-      setForm(emptyForm);
+      await api.createAgentConfig({ ...form, category: filter });
+      setForm({ ...emptyForm, category: filter });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save preset");
+      setError(e instanceof Error ? e.message : "Failed to save");
     } finally {
       setSaving(false);
     }
@@ -73,28 +77,46 @@ function SettingsContent() {
 
   async function handleDelete(id: string) {
     try {
-      await api.deletePreset(id);
+      await api.deleteAgentConfig(id);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete preset");
+      setError(e instanceof Error ? e.message : "Failed to delete");
     }
   }
 
   async function handleSetDefault(id: string) {
     try {
-      await api.updatePreset(id, { isDefault: true });
+      await api.updateAgentConfig(id, { isDefault: true });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to set default");
+      setError(e instanceof Error ? e.message : "Failed to update");
     }
   }
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
-      <h1 className="mb-2 text-2xl font-semibold">AI Settings</h1>
-      <p className="mb-8 text-sm text-[var(--muted)]">
-        Configure AI providers and save presets. Default: Sarvam AI.
+      <h1 className="mb-2 text-2xl font-semibold">Agent Configurations</h1>
+      <p className="mb-6 text-sm text-[var(--muted)]">
+        Multiple AI agents — separate configs for personal and work tasks.
       </p>
+
+      <div className="mb-6 flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+        {(["personal", "work"] as TodoCategory[]).map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setFilter(cat)}
+            className={`flex-1 rounded-lg py-2 text-sm font-medium capitalize ${
+              filter === cat
+                ? cat === "personal"
+                  ? "bg-indigo-600 text-white"
+                  : "bg-amber-600 text-white"
+                : "text-[var(--muted)]"
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
 
       {error && (
         <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
@@ -102,32 +124,13 @@ function SettingsContent() {
         </div>
       )}
 
-      <div className="mb-10 grid gap-4 md:grid-cols-3">
-        {providers.map((p) => (
-          <div
-            key={p.id}
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4"
-          >
-            <div className="mb-1 flex items-center justify-between">
-              <h3 className="font-medium">{p.name}</h3>
-              <span
-                className={`text-xs ${p.configured ? "text-green-400" : "text-[var(--muted)]"}`}
-              >
-                {p.configured ? "Ready" : "No API key"}
-              </span>
-            </div>
-            <p className="text-xs text-[var(--muted)]">
-              {p.models.map((m) => m.id).join(", ")}
-            </p>
-          </div>
-        ))}
-      </div>
-
       <form
         onSubmit={handleCreate}
         className="mb-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6"
       >
-        <h2 className="mb-4 text-lg font-medium">New Preset</h2>
+        <h2 className="mb-4 text-lg font-medium capitalize">
+          New {filter} agent
+        </h2>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block text-sm">
             Name
@@ -136,7 +139,7 @@ function SettingsContent() {
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"
-              placeholder="e.g. Sarvam Fast"
+              placeholder="e.g. Personal assistant"
             />
           </label>
           <label className="block text-sm">
@@ -189,25 +192,18 @@ function SettingsContent() {
               className="mt-1 w-full"
             />
           </label>
-          {form.provider === "sarvam" && (
-            <label className="block text-sm">
-              Reasoning Effort
-              <select
-                value={form.reasoningEffort}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    reasoningEffort: e.target.value as ReasoningEffort,
-                  })
-                }
-                className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </label>
-          )}
+          <label className="col-span-full block text-sm">
+            System prompt
+            <textarea
+              value={form.systemPrompt}
+              onChange={(e) =>
+                setForm({ ...form, systemPrompt: e.target.value })
+              }
+              rows={3}
+              className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"
+              placeholder="Optional instructions for this agent..."
+            />
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -216,53 +212,60 @@ function SettingsContent() {
                 setForm({ ...form, isDefault: e.target.checked })
               }
             />
-            Set as default preset
+            Default for {filter}
           </label>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="mt-6 rounded-lg bg-[var(--accent)] px-6 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+          className="mt-6 rounded-lg bg-[var(--accent)] px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
-          {saving ? "Saving..." : "Save Preset"}
+          {saving ? "Saving..." : "Save agent config"}
         </button>
       </form>
 
       <div>
-        <h2 className="mb-4 text-lg font-medium">Saved Presets</h2>
-        {presets.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">No presets yet.</p>
+        <h2 className="mb-4 text-lg font-medium capitalize">
+          {filter} agents ({filtered.length})
+        </h2>
+        {filtered.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">No configs yet.</p>
         ) : (
           <div className="space-y-3">
-            {presets.map((p) => (
+            {filtered.map((c) => (
               <div
-                key={p.id}
+                key={c.id}
                 className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
               >
                 <div>
                   <p className="font-medium">
-                    {p.name}
-                    {p.isDefault && (
+                    {c.name}
+                    {c.isDefault && (
                       <span className="ml-2 text-xs text-[var(--accent)]">
                         Default
                       </span>
                     )}
                   </p>
                   <p className="text-xs text-[var(--muted)]">
-                    {p.provider} / {p.model} · temp {p.temperature}
+                    {c.provider} / {c.model}
                   </p>
+                  {c.systemPrompt && (
+                    <p className="mt-1 text-xs text-[var(--muted)] line-clamp-1">
+                      {c.systemPrompt}
+                    </p>
+                  )}
                 </div>
                 <div className="flex gap-2">
-                  {!p.isDefault && (
+                  {!c.isDefault && (
                     <button
-                      onClick={() => handleSetDefault(p.id)}
+                      onClick={() => handleSetDefault(c.id)}
                       className="text-xs text-[var(--accent)] hover:underline"
                     >
                       Set default
                     </button>
                   )}
                   <button
-                    onClick={() => handleDelete(p.id)}
+                    onClick={() => handleDelete(c.id)}
                     className="text-xs text-red-400 hover:underline"
                   >
                     Delete

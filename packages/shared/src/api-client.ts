@@ -1,35 +1,27 @@
 import type {
-  AgentRun,
-  AIPreset,
+  AgentConfig,
+  AuthProviderInfo,
   AuthUser,
-  ChatRequest,
-  Conversation,
-  ConversationSummary,
-  GitHubRepo,
-  IntegrationStatus,
+  Comment,
+  OAuthProviderSetting,
   ProviderInfo,
-  VercelProject,
+  Todo,
+  TodoCategory,
+  TodoChatResponse,
+  TodoDetail,
 } from "./types";
 import type {
-  ConnectRepoInput,
-  CreateAgentRunInput,
-  CreateConversationInput,
+  CreateCommentInput,
   CreatePresetInput,
+  CreateTodoInput,
+  LoginInput,
   MobileAuthInput,
+  SignupInput,
+  TodoChatRequestInput,
   UpdatePresetInput,
-  VercelConnectInput,
+  UpdateTodoInput,
+  UpsertOAuthProviderInput,
 } from "./schemas";
-
-export interface ChatStreamChunk {
-  content?: string;
-  agentRunId?: string;
-  conversationId?: string;
-  usage?: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
-}
 
 export class ApiClient {
   constructor(
@@ -84,165 +76,127 @@ export class ApiClient {
     });
   }
 
-  getIntegrations() {
-    return this.request<IntegrationStatus>("/api/integrations");
+  getAuthProviders() {
+    return this.request<AuthProviderInfo[]>("/api/auth/providers");
+  }
+
+  getOAuthProviderSettings() {
+    return this.request<OAuthProviderSetting[]>("/api/oauth-providers");
+  }
+
+  upsertOAuthProvider(input: UpsertOAuthProviderInput) {
+    return this.request<OAuthProviderSetting>("/api/oauth-providers", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  }
+
+  signup(input: SignupInput) {
+    return this.request<{ user: AuthUser; token: string }>("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  login(input: LoginInput) {
+    return this.request<{ user: AuthUser; token: string }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   getProviders() {
     return this.request<ProviderInfo[]>("/api/providers");
   }
 
-  getPresets() {
-    return this.request<AIPreset[]>("/api/presets");
+  getAgentConfigs() {
+    return this.request<AgentConfig[]>("/api/presets");
   }
 
-  createPreset(input: CreatePresetInput) {
-    return this.request<AIPreset>("/api/presets", {
+  getPresets() {
+    return this.getAgentConfigs();
+  }
+
+  createAgentConfig(input: CreatePresetInput) {
+    return this.request<AgentConfig>("/api/presets", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
-  updatePreset(id: string, input: UpdatePresetInput) {
-    return this.request<AIPreset>(`/api/presets/${id}`, {
+  createPreset(input: CreatePresetInput) {
+    return this.createAgentConfig(input);
+  }
+
+  updateAgentConfig(id: string, input: UpdatePresetInput) {
+    return this.request<AgentConfig>(`/api/presets/${id}`, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
-  deletePreset(id: string) {
+  updatePreset(id: string, input: UpdatePresetInput) {
+    return this.updateAgentConfig(id, input);
+  }
+
+  deleteAgentConfig(id: string) {
     return this.request<{ success: boolean }>(`/api/presets/${id}`, {
       method: "DELETE",
     });
   }
 
-  getConversations() {
-    return this.request<ConversationSummary[]>("/api/conversations");
+  deletePreset(id: string) {
+    return this.deleteAgentConfig(id);
   }
 
-  getConversation(id: string) {
-    return this.request<Conversation>(`/api/conversations/${id}`);
+  getTodos(category?: TodoCategory) {
+    const q = category ? `?category=${category}` : "";
+    return this.request<Todo[]>(`/api/todos${q}`);
   }
 
-  createConversation(input?: CreateConversationInput) {
-    return this.request<Conversation>("/api/conversations", {
-      method: "POST",
-      body: JSON.stringify(input ?? {}),
-    });
+  getTodo(id: string) {
+    return this.request<TodoDetail>(`/api/todos/${id}`);
   }
 
-  getGitHubRepos() {
-    return this.request<GitHubRepo[]>("/api/github/repos");
-  }
-
-  connectRepo(input: ConnectRepoInput) {
-    return this.request<{ success: boolean }>("/api/github/connect", {
+  createTodo(input: CreateTodoInput) {
+    return this.request<Todo>("/api/todos", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
-  disconnectRepo() {
-    return this.request<{ success: boolean }>("/api/github/disconnect", {
-      method: "POST",
+  updateTodo(id: string, input: UpdateTodoInput) {
+    return this.request<Todo>(`/api/todos/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
     });
   }
 
-  connectVercel(input: VercelConnectInput) {
-    return this.request<{ success: boolean }>("/api/vercel/connect", {
+  deleteTodo(id: string) {
+    return this.request<{ success: boolean }>(`/api/todos/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  addComment(todoId: string, input: CreateCommentInput) {
+    return this.request<Comment>(`/api/todos/${todoId}/comments`, {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
-  getVercelProjects() {
-    return this.request<VercelProject[]>("/api/vercel/connect");
+  deleteComment(todoId: string, commentId: string) {
+    return this.request<{ success: boolean }>(
+      `/api/todos/${todoId}/comments/${commentId}`,
+      { method: "DELETE" }
+    );
   }
 
-  disconnectVercel() {
-    return this.request<{ success: boolean }>("/api/vercel/disconnect", {
-      method: "POST",
-    });
-  }
-
-  getAgentRuns() {
-    return this.request<AgentRun[]>("/api/agent/runs");
-  }
-
-  getAgentRun(id: string) {
-    return this.request<AgentRun>(`/api/agent/runs/${id}`);
-  }
-
-  createAgentRun(input: CreateAgentRunInput) {
-    return this.request<AgentRun>("/api/agent/runs", {
+  chatTodos(input: TodoChatRequestInput) {
+    return this.request<TodoChatResponse>("/api/chat/todos", {
       method: "POST",
       body: JSON.stringify(input),
     });
-  }
-
-  approveAgentRun(id: string) {
-    return this.request<AgentRun>(`/api/agent/runs/${id}/approve`, {
-      method: "POST",
-    });
-  }
-
-  rejectAgentRun(id: string) {
-    return this.request<AgentRun>(`/api/agent/runs/${id}/reject`, {
-      method: "POST",
-    });
-  }
-
-  async *streamChatEvents(
-    input: ChatRequest
-  ): AsyncGenerator<ChatStreamChunk> {
-    const response = await fetch(`${this.baseUrl}/api/chat`, {
-      method: "POST",
-      credentials: "include",
-      headers: this.headers(),
-      body: JSON.stringify(input),
-    });
-
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      throw new Error(body.error ?? `Chat failed: ${response.status}`);
-    }
-
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("No response stream");
-
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        const data = line.slice(6);
-        if (data === "[DONE]") return;
-        try {
-          const parsed = JSON.parse(data) as ChatStreamChunk & { error?: string };
-          if (parsed.error) throw new Error(parsed.error);
-          yield parsed;
-        } catch (e) {
-          if (e instanceof SyntaxError) continue;
-          throw e;
-        }
-      }
-    }
-  }
-
-  async *streamChat(input: ChatRequest): AsyncGenerator<string> {
-    for await (const chunk of this.streamChatEvents(input)) {
-      if (chunk.content) yield chunk.content;
-    }
   }
 }
 

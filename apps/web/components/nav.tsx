@@ -11,6 +11,7 @@ const api = createApiClient("");
 export function Nav() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const pathname = usePathname();
+  const hideNav = pathname === "/login";
 
   const load = useCallback(async () => {
     try {
@@ -31,29 +32,25 @@ export function Nav() {
     window.location.href = "/";
   }
 
+  if (hideNav) return null;
+
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         <Link href="/" className="text-lg font-semibold tracking-tight">
-          MyApp
+          TodoApp
         </Link>
         <nav className="flex items-center gap-6 text-sm text-[var(--muted)]">
           {user ? (
             <>
-              <Link href="/chat" className="hover:text-white transition-colors">
-                Chat
-              </Link>
-              <Link
-                href="/integrations"
-                className="hover:text-white transition-colors"
-              >
-                Integrations
+              <Link href="/todos" className="hover:text-white transition-colors">
+                Todos
               </Link>
               <Link
                 href="/settings"
                 className="hover:text-white transition-colors"
               >
-                AI Settings
+                Settings
               </Link>
               <span className="text-xs">{user.githubUsername ?? user.name}</span>
               <button

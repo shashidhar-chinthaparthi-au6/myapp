@@ -11,7 +11,7 @@ const aiPresetSchema = new Schema(
     name: { type: String, required: true },
     provider: {
       type: String,
-      enum: ["sarvam", "openai", "anthropic"],
+      enum: ["sarvam", "anthropic"],
       required: true,
     },
     model: { type: String, required: true },
@@ -22,6 +22,13 @@ const aiPresetSchema = new Schema(
       enum: ["low", "medium", "high"],
     },
     isDefault: { type: Boolean, default: false },
+    category: {
+      type: String,
+      enum: ["personal", "work"],
+      required: true,
+      default: "personal",
+    },
+    systemPrompt: { type: String, default: "" },
   },
   { timestamps: true }
 );

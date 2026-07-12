@@ -19,12 +19,14 @@ export default function RootLayout() {
         }}
       >
         <Tabs.Screen name="index" options={{ title: "Home" }} />
-        <Tabs.Screen name="chat" options={{ title: "Chat" }} />
-        <Tabs.Screen name="integrations" options={{ title: "Integrations" }} />
-        <Tabs.Screen name="settings" options={{ title: "Settings" }} />
-        <Tabs.Screen name="login" options={{ href: null }} />
-        <Tabs.Screen name="agent/[id]" options={{ href: null, title: "Agent Run" }} />
-        <Tabs.Screen name="homepage" options={{ title: "Home Page" }} />
+        <Tabs.Screen name="todos/index" options={{ title: "Todos" }} />
+        <Tabs.Screen name="settings" options={{ title: "Agents" }} />
+        <Tabs.Screen
+          name="auth-providers"
+          options={{ href: null, title: "Login Providers" }}
+        />
+        <Tabs.Screen name="login" options={{ href: null, title: "Sign in" }} />
+        <Tabs.Screen name="todos/[id]" options={{ href: null, title: "Task" }} />
       </Tabs>
     </>
   );

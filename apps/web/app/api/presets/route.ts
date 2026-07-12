@@ -1,4 +1,5 @@
 import { AIPreset } from "@myapp/db";
+import { connectDB } from "@myapp/db";
 import { createPresetSchema, getOutputTokenLimit } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    await connectDB();
     const presets = await AIPreset.find({ userId: user._id }).sort({
       createdAt: -1,
     });
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
 
     if (input.isDefault) {
       await AIPreset.updateMany(
-        { userId: user._id },
+        { userId: user._id, category: input.category ?? "personal" },
         { $set: { isDefault: false } }
       );
     }

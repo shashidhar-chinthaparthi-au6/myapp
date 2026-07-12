@@ -112,13 +112,15 @@ export async function runAgentJob(config: AgentConfig): Promise<void> {
   const run = await AgentRun.findById(config.runId);
   if (!run) return;
 
-  const branch = `agent/${Date.now()}`;
+  const branch = config.defaultBranch;
   let sandbox: Awaited<ReturnType<typeof createSandbox>> | null = null;
 
   try {
     await AgentRun.findByIdAndUpdate(config.runId, {
       $set: { status: "running", branch },
-      $push: { logs: "Cloning repository..." },
+      $push: {
+        logs: [`Cloning repository on \`${branch}\`...`],
+      },
     });
 
     sandbox = await createSandbox(
@@ -126,8 +128,6 @@ export async function runAgentJob(config: AgentConfig): Promise<void> {
       config.githubToken,
       config.defaultBranch
     );
-
-    await sandbox.git.checkoutLocalBranch(branch);
 
     await AgentRun.findByIdAndUpdate(config.runId, {
       $push: { logs: "Analyzing repository with AI..." },
@@ -151,7 +151,7 @@ export async function runAgentJob(config: AgentConfig): Promise<void> {
         diffContent: diff.slice(0, 50000),
         plannedFiles: plan.files,
       },
-      $push: { logs: "Changes ready for your approval." },
+      $push: { logs: "Changes ready for your approval on main." },
     });
   } catch (error) {
     await AgentRun.findByIdAndUpdate(config.runId, {
@@ -185,14 +185,13 @@ export async function approveAndPush(
       config.defaultBranch
     );
 
-    await sandbox.git.checkoutLocalBranch(config.branch);
     await applyFiles(sandbox, run.plannedFiles);
     await getStagedDiff(sandbox.git);
 
     const commitSha = await commitAndPush(
       sandbox.git,
       config.commitMessage,
-      config.branch,
+      config.defaultBranch,
       config.githubToken
     );
 
@@ -202,7 +201,7 @@ export async function approveAndPush(
       const deployment = await getLatestDeployment(
         config.vercelToken,
         config.vercelProjectName,
-        config.branch
+        config.defaultBranch
       );
       deployUrl = deployment?.url
         ? `https://${deployment.url}`

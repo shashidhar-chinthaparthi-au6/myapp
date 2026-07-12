@@ -1,28 +1,16 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
 
-const connectedRepoSchema = new Schema(
-  {
-    id: { type: Number, required: true },
-    owner: { type: String, required: true },
-    name: { type: String, required: true },
-    fullName: { type: String, required: true },
-    defaultBranch: { type: String, default: "main" },
-    url: { type: String, required: true },
-  },
-  { _id: false }
-);
-
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true },
     name: { type: String },
     image: { type: String },
+    passwordHash: { type: String, select: false },
     githubId: { type: String, index: true, sparse: true },
     githubUsername: { type: String },
-    githubTokenEncrypted: { type: String },
-    vercelTokenEncrypted: { type: String },
-    vercelProjectName: { type: String },
-    connectedRepo: connectedRepoSchema,
+    googleId: { type: String, index: true, sparse: true },
+    facebookId: { type: String, index: true, sparse: true },
+    instagramId: { type: String, index: true, sparse: true },
   },
   { timestamps: true }
 );

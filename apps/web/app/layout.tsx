@@ -5,8 +5,8 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "MyApp — AI Dev Assistant",
-  description: "Configurable AI assistant for chat and code development",
+  title: "TodoApp — Personal & Work Tasks",
+  description: "Todo CRUD with personal/work categories, comments, status, and AI agent configs",
 };
 
 export default function RootLayout({

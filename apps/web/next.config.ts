@@ -10,9 +10,9 @@ const nextConfig: NextConfig = {
     "@myapp/shared",
     "@myapp/db",
     "@myapp/ai",
+    "@myapp/auth",
     "@myapp/crypto",
     "@myapp/git",
-    "@myapp/agent",
   ],
 };
 

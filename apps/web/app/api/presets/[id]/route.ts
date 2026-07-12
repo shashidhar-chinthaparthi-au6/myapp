@@ -35,8 +35,9 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     if (input.isDefault) {
+      const category = input.category ?? existing.category ?? "personal";
       await AIPreset.updateMany(
-        { userId: user._id },
+        { userId: user._id, category },
         { $set: { isDefault: false } }
       );
     }

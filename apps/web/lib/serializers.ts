@@ -1,7 +1,11 @@
-import type { AgentRunDocument, AIPresetDocument } from "@myapp/db";
-import type { AgentRun, AIPreset } from "@myapp/shared";
+import type {
+  AIPresetDocument,
+  CommentDocument,
+  TodoDocument,
+} from "@myapp/db";
+import type { AgentConfig, Comment, Todo, TodoDetail } from "@myapp/shared";
 
-export function toPresetResponse(doc: AIPresetDocument): AIPreset {
+export function toPresetResponse(doc: AIPresetDocument): AgentConfig {
   return {
     id: doc._id.toString(),
     name: doc.name,
@@ -10,29 +14,48 @@ export function toPresetResponse(doc: AIPresetDocument): AIPreset {
     temperature: doc.temperature,
     maxTokens: doc.maxTokens ?? undefined,
     reasoningEffort: doc.reasoningEffort ?? undefined,
+    category: doc.category ?? "personal",
+    systemPrompt: doc.systemPrompt ?? undefined,
     isDefault: doc.isDefault,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
 }
 
-export function toAgentRunResponse(doc: AgentRunDocument): AgentRun {
+export function toTodoResponse(
+  doc: TodoDocument,
+  commentCount = 0
+): Todo {
   return {
     id: doc._id.toString(),
-    prompt: doc.prompt,
+    title: doc.title,
+    description: doc.description ?? "",
+    category: doc.category,
     status: doc.status,
-    repoUrl: doc.repoUrl ?? undefined,
-    repoFullName: doc.repoFullName ?? undefined,
-    branch: doc.branch ?? undefined,
-    commitSha: doc.commitSha ?? undefined,
-    commitMessage: doc.commitMessage ?? undefined,
-    diffSummary: doc.diffSummary ?? undefined,
-    diffContent: doc.diffContent ?? undefined,
-    deployUrl: doc.deployUrl ?? undefined,
-    logs: doc.logs ?? [],
-    error: doc.error ?? undefined,
-    approvedAt: doc.approvedAt?.toISOString(),
+    agentConfigId: doc.agentConfigId?.toString(),
+    commentCount,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function toCommentResponse(doc: CommentDocument): Comment {
+  return {
+    id: doc._id.toString(),
+    todoId: doc.todoId.toString(),
+    content: doc.content,
+    authorName: doc.authorName,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function toTodoDetailResponse(
+  doc: TodoDocument,
+  comments: CommentDocument[]
+): TodoDetail {
+  return {
+    ...toTodoResponse(doc, comments.length),
+    comments: comments.map(toCommentResponse),
   };
 }

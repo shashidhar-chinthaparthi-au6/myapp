@@ -1,9 +1,18 @@
-import { createAuthenticatedClient } from "@/lib/auth";
-import type { TodoCategory, TodoChatResponse, TodoChatTurn } from "@myapp/shared";
+import { createAuthenticatedClient, getStoredToken } from "@/lib/auth";
+import { isUsageLimitError } from "@myapp/shared";
+import type {
+  ChatAttachmentRef,
+  TodoCategory,
+  TodoChatResponse,
+  TodoChatTurn,
+} from "@myapp/shared";
 import { colors, spacing } from "@/lib/theme";
-import { useEffect, useRef, useState } from "react";
+import * as DocumentPicker from "expo-document-picker";
+import { useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +20,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  ChatAttachmentList,
+  PendingAttachmentChips,
+} from "./chat-attachments";
+
+const MAX_ATTACHMENTS = 5;
 
 interface TodoChatPanelProps {
   category: TodoCategory;
@@ -18,36 +33,107 @@ interface TodoChatPanelProps {
 }
 
 export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(true);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    ChatAttachmentRef[]
+  >([]);
   const [history, setHistory] = useState<TodoChatTurn[]>([]);
   const [mcq, setMcq] = useState<TodoChatResponse["mcq"]>();
+  const getAttachmentUrlRef = useRef<(id: string) => string>(
+    (id) => `/api/chat/attachments/${id}`
+  );
   const scrollRef = useRef<ScrollView>(null);
+
+  const getAttachmentUrl = useCallback(
+    (id: string) => getAttachmentUrlRef.current(id),
+    []
+  );
 
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: true });
   }, [history, mcq, loading]);
 
+  async function pickAttachment() {
+    if (pendingAttachments.length >= MAX_ATTACHMENTS) return;
+
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      multiple: true,
+      type: [
+        "application/pdf",
+        "text/*",
+        "application/json",
+        "image/*",
+      ],
+    });
+
+    if (result.canceled) return;
+
+    setUploading(true);
+    try {
+      const api = await createAuthenticatedClient();
+      getAttachmentUrlRef.current = (id) => api.getChatAttachmentUrl(id);
+      const next = [...pendingAttachments];
+
+      for (const asset of result.assets) {
+        if (next.length >= MAX_ATTACHMENTS) break;
+        const { attachment } = await api.uploadChatAttachment(
+          {
+            uri: asset.uri,
+            name: asset.name,
+            type: asset.mimeType ?? "application/octet-stream",
+          },
+          "todos"
+        );
+        next.push(attachment);
+      }
+      setPendingAttachments(next);
+    } catch (e) {
+      Alert.alert("Upload failed", e instanceof Error ? e.message : "Error");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function send(
     message: string,
     mcqAnswer?: { field: string; value: string }
   ) {
-    if (!message.trim() || loading) return;
+    const trimmed = message.trim();
+    const attachments = pendingAttachments;
+    if ((!trimmed && attachments.length === 0) || loading) return;
 
-    const userTurn: TodoChatTurn = { role: "user", content: message.trim() };
+    const text =
+      trimmed ||
+      (attachments.length === 1
+        ? "Please review the attached document."
+        : "Please review the attached documents.");
+
+    const userTurn: TodoChatTurn = {
+      role: "user",
+      content: text,
+      attachments: attachments.length ? attachments : undefined,
+    };
     const nextHistory = [...history, userTurn];
     setHistory(nextHistory);
     setInput("");
+    setPendingAttachments([]);
     setMcq(undefined);
     setLoading(true);
 
     try {
       const api = await createAuthenticatedClient();
+      getAttachmentUrlRef.current = (id) => api.getChatAttachmentUrl(id);
+
       const res = await api.chatTodos({
-        message: message.trim(),
+        message: text,
         category,
         history,
+        attachmentIds: attachments.map((a) => a.id),
         mcqAnswer,
       });
 
@@ -61,13 +147,34 @@ export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
         onTodoCreated?.();
       }
     } catch (e) {
-      setHistory([
-        ...nextHistory,
-        {
-          role: "assistant",
-          content: e instanceof Error ? e.message : "Something went wrong",
-        },
-      ]);
+      if (isUsageLimitError(e)) {
+        Alert.alert(
+          "Usage limit reached",
+          `${e.message}\n\nTokens: ${e.details.usedTokens.toLocaleString()} / ${e.details.limitTokens.toLocaleString()}\nResets: ${new Date(e.details.resetsAt).toLocaleDateString()}`,
+          [
+            { text: "Dismiss", style: "cancel" },
+            {
+              text: "View usage",
+              onPress: () => router.push("/ai-usage" as Href),
+            },
+          ]
+        );
+        setHistory([
+          ...nextHistory,
+          {
+            role: "assistant",
+            content: "Monthly usage limit reached.",
+          },
+        ]);
+      } else {
+        setHistory([
+          ...nextHistory,
+          {
+            role: "assistant",
+            content: e instanceof Error ? e.message : "Something went wrong",
+          },
+        ]);
+      }
     } finally {
       setLoading(false);
     }
@@ -77,6 +184,11 @@ export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
     if (!mcq) return;
     send(label, { field: mcq.field, value: optionId });
   }
+
+  const canSend =
+    !loading &&
+    !uploading &&
+    (input.trim().length > 0 || pendingAttachments.length > 0);
 
   return (
     <View style={styles.panel}>
@@ -94,8 +206,8 @@ export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
           >
             {history.length === 0 && (
               <Text style={styles.hint}>
-                Describe a task or paste a list — each item becomes its own
-                task in the current tab.
+                Describe a task, paste a list, or attach a document — the AI
+                reads attachments and can create tasks from them.
               </Text>
             )}
             {history.map((turn, i) => (
@@ -114,6 +226,32 @@ export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
                 >
                   {turn.content}
                 </Text>
+                {turn.attachments?.length ? (
+                  <ChatAttachmentList
+                    attachments={turn.attachments}
+                    align={turn.role === "user" ? "end" : "start"}
+                    onOpen={async (id) => {
+                      try {
+                        const token = await getStoredToken();
+                        const res = await fetch(getAttachmentUrl(id), {
+                          headers: token
+                            ? { Authorization: `Bearer ${token}` }
+                            : {},
+                        });
+                        if (!res.ok) throw new Error("Could not open attachment");
+                        Alert.alert(
+                          "Attachment",
+                          "File is available on the server for this chat session."
+                        );
+                      } catch (e) {
+                        Alert.alert(
+                          "Error",
+                          e instanceof Error ? e.message : "Could not open"
+                        );
+                      }
+                    }}
+                  />
+                ) : null}
               </View>
             ))}
             {loading && <Text style={styles.hint}>Thinking...</Text>}
@@ -137,19 +275,44 @@ export function TodoChatPanel({ category, onTodoCreated }: TodoChatPanelProps) {
             </View>
           )}
 
+          <PendingAttachmentChips
+            attachments={pendingAttachments}
+            uploading={uploading}
+            onRemove={(id) =>
+              setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
+            }
+          />
+
           <View style={styles.inputRow}>
+            <Pressable
+              style={[
+                styles.attachBtn,
+                (loading ||
+                  uploading ||
+                  pendingAttachments.length >= MAX_ATTACHMENTS) &&
+                  styles.disabled,
+              ]}
+              onPress={pickAttachment}
+              disabled={
+                loading ||
+                uploading ||
+                pendingAttachments.length >= MAX_ATTACHMENTS
+              }
+            >
+              <Text style={styles.attachBtnText}>📎</Text>
+            </Pressable>
             <TextInput
               style={styles.input}
               value={input}
               onChangeText={setInput}
-              placeholder="Describe a task to create..."
+              placeholder="Describe a task or attach a document..."
               placeholderTextColor={colors.muted}
               editable={!loading}
             />
             <Pressable
-              style={[styles.sendBtn, (loading || !input.trim()) && styles.disabled]}
+              style={[styles.sendBtn, !canSend && styles.disabled]}
               onPress={() => send(input)}
-              disabled={loading || !input.trim()}
+              disabled={!canSend}
             >
               {loading ? (
                 <ActivityIndicator color="#fff" size="small" />
@@ -227,6 +390,17 @@ const styles = StyleSheet.create({
   },
   mcqBtnText: { color: colors.foreground, fontSize: 12 },
   inputRow: { flexDirection: "row", gap: spacing.sm },
+  attachBtn: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: colors.background,
+  },
+  attachBtnText: { fontSize: 16 },
   input: {
     flex: 1,
     borderWidth: 1,

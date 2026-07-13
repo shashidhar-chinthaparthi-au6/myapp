@@ -3,6 +3,7 @@ import { connectDB } from "@myapp/db";
 import { createPresetSchema, getOutputTokenLimit } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
+import { assertProviderConfigured } from "@/lib/provider-config";
 import { toPresetResponse } from "@/lib/serializers";
 
 export async function GET(request: Request) {
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const input = parsed.data;
+    assertProviderConfigured(input.provider);
 
     if (input.isDefault) {
       await AIPreset.updateMany(

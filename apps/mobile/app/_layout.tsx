@@ -20,7 +20,17 @@ export default function RootLayout() {
       >
         <Tabs.Screen name="index" options={{ title: "Home" }} />
         <Tabs.Screen name="todos/index" options={{ title: "Todos" }} />
-        <Tabs.Screen name="settings" options={{ title: "Agents" }} />
+        <Tabs.Screen name="finances/index" options={{ title: "Finances" }} />
+        <Tabs.Screen name="health/index" options={{ title: "Health" }} />
+        <Tabs.Screen name="settings/index" options={{ title: "Agents" }} />
+        <Tabs.Screen
+          name="ai-providers"
+          options={{ href: null, title: "AI Providers" }}
+        />
+        <Tabs.Screen
+          name="ai-usage"
+          options={{ href: null, title: "Usage & Billing" }}
+        />
         <Tabs.Screen
           name="auth-providers"
           options={{ href: null, title: "Login Providers" }}

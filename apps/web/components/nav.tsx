@@ -3,6 +3,7 @@
 import { createApiClient } from "@myapp/shared";
 import type { AuthUser } from "@myapp/shared";
 import Link from "next/link";
+import { BrandWordmark } from "@/components/brand-logo";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -37,8 +38,8 @@ export function Nav() {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-        <Link href="/" className="text-lg font-semibold tracking-tight">
-          TodoApp
+        <Link href="/" className="hover:opacity-90 transition-opacity">
+          <BrandWordmark />
         </Link>
         <nav className="flex items-center gap-6 text-sm text-[var(--muted)]">
           {user ? (
@@ -47,10 +48,34 @@ export function Nav() {
                 Todos
               </Link>
               <Link
+                href="/finances"
+                className="hover:text-white transition-colors"
+              >
+                Finances
+              </Link>
+              <Link
+                href="/health"
+                className="hover:text-white transition-colors"
+              >
+                Health
+              </Link>
+              <Link
                 href="/settings"
                 className="hover:text-white transition-colors"
               >
                 Settings
+              </Link>
+              <Link
+                href="/settings/usage"
+                className="hover:text-white transition-colors"
+              >
+                Usage
+              </Link>
+              <Link
+                href="/settings/providers"
+                className="hover:text-white transition-colors"
+              >
+                AI Providers
               </Link>
               <span className="text-xs">{user.githubUsername ?? user.name}</span>
               <button

@@ -1,4 +1,5 @@
 import type { ChatMessage, ChatOptions, AIProvider } from "../types";
+import { resolveAIProviderSettings } from "../credentials";
 
 export class AnthropicProvider implements AIProvider {
   id = "anthropic" as const;
@@ -18,15 +19,19 @@ export class AnthropicProvider implements AIProvider {
   ];
 
   isConfigured() {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return false;
   }
 
   async *chat(
     messages: ChatMessage[],
     options: ChatOptions
   ): AsyncGenerator<string> {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not configured");
+    const settings = await resolveAIProviderSettings(this.id);
+    if (!settings?.apiKey) {
+      throw new Error(
+        "Anthropic is not configured. Add an API key in Settings → AI Providers."
+      );
+    }
 
     const systemMessage = messages.find((m) => m.role === "system");
     const chatMessages = messages.filter((m) => m.role !== "system");
@@ -35,18 +40,35 @@ export class AnthropicProvider implements AIProvider {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": apiKey,
+        "x-api-key": settings.apiKey,
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
         model: options.model,
-        max_tokens: options.maxTokens ?? 4096,
+        max_tokens:
+          settings.maxOutputTokens ?? options.maxTokens ?? 4096,
         temperature: options.temperature ?? 0.7,
         system: systemMessage?.content,
-        messages: chatMessages.map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content,
-        })),
+        messages: chatMessages.map((m) => {
+          const role = m.role === "assistant" ? "assistant" : "user";
+          if (m.images?.length) {
+            return {
+              role,
+              content: [
+                ...(m.content ? [{ type: "text", text: m.content }] : []),
+                ...m.images.map((img) => ({
+                  type: "image",
+                  source: {
+                    type: "base64",
+                    media_type: img.mimeType,
+                    data: img.data,
+                  },
+                })),
+              ],
+            };
+          }
+          return { role, content: m.content };
+        }),
         stream: true,
       }),
     });

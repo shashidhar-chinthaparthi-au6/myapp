@@ -1,7 +1,6 @@
 import type { ChatMessage, ChatOptions, AIProvider } from "../types";
+import { resolveAIProviderSettings } from "../credentials";
 import { getOutputTokenLimit } from "@myapp/shared";
-
-const SARVAM_BASE_URL = "https://api.sarvam.ai/v1";
 
 export class SarvamProvider implements AIProvider {
   id = "sarvam" as const;
@@ -13,34 +12,42 @@ export class SarvamProvider implements AIProvider {
   ];
 
   isConfigured() {
-    return Boolean(process.env.SARVAM_API_KEY);
+    return false;
   }
 
   async *chat(
     messages: ChatMessage[],
     options: ChatOptions
   ): AsyncGenerator<string> {
-    const apiKey = process.env.SARVAM_API_KEY;
-    if (!apiKey) {
-      throw new Error("SARVAM_API_KEY is not configured");
+    const settings = await resolveAIProviderSettings(this.id);
+    if (!settings?.apiKey) {
+      throw new Error("Sarvam AI is not configured. Add an API key in Settings → AI Providers.");
     }
+
+    const baseUrl = settings.baseUrl ?? "https://api.sarvam.ai/v1";
+    const maxTokens = getOutputTokenLimit(
+      options.model,
+      settings.maxOutputTokens ?? options.maxTokens
+    );
 
     const body: Record<string, unknown> = {
       model: options.model,
       messages,
       temperature: options.temperature ?? 0.5,
       stream: true,
-      max_tokens: getOutputTokenLimit(options.model, options.maxTokens),
+      max_tokens: maxTokens,
     };
-    if (options.reasoningEffort) {
+    if (options.reasoningDisabled) {
+      body.reasoning_effort = null;
+    } else if (options.reasoningEffort) {
       body.reasoning_effort = options.reasoningEffort;
     }
 
-    const response = await fetch(`${SARVAM_BASE_URL}/chat/completions`, {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "api-subscription-key": apiKey,
+        "api-subscription-key": settings.apiKey,
       },
       body: JSON.stringify(body),
     });

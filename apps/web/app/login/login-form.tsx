@@ -2,6 +2,7 @@
 
 import { createApiClient } from "@myapp/shared";
 import Link from "next/link";
+import { BrandWordmark } from "@/components/brand-logo";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -39,11 +40,11 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-[400px]">
         <div className="mb-8 text-center">
-          <Link href="/" className="inline-block text-xl font-semibold tracking-tight">
-            TodoApp
+          <Link href="/" className="inline-block hover:opacity-90 transition-opacity">
+            <BrandWordmark logoSize={36} textClassName="text-xl font-semibold tracking-tight" />
           </Link>
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">
-            {isSignup ? "Create your account" : "Sign in to TodoApp"}
+            {isSignup ? "Create your account" : "Sign in to My App"}
           </h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
             Email and password — no third-party setup required

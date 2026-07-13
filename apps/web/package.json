@@ -13,14 +13,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@myapp/auth": "*",
     "@myapp/ai": "*",
+    "@myapp/auth": "*",
     "@myapp/crypto": "*",
     "@myapp/db": "*",
     "@myapp/git": "*",
     "@myapp/shared": "*",
     "jose": "^6.0.11",
     "next": "15.3.4",
+    "pdf-parse": "^2.4.5",
     "react": "19.0.0",
     "react-dom": "19.0.0"
   },

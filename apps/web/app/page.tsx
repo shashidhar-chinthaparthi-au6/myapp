@@ -12,8 +12,8 @@ export default function HomePage() {
         one place.
       </h1>
       <p className="mx-auto mb-10 max-w-xl text-lg text-[var(--muted)]">
-        Manage todos with status and comments. Configure separate AI agents for
-        personal and work — each with its own provider, model, and system prompt.
+        Manage todos, track finances and health, and configure AI agents for personal,
+        work, financial, and wellness coaching.
       </p>
       <div className="flex justify-center gap-4">
         <Link

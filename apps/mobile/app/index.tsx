@@ -1,3 +1,4 @@
+import { BrandWordmark } from "@/components/brand-logo";
 import { getStoredUser } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
 import type { AuthUser } from "@myapp/shared";
@@ -33,7 +34,9 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>TodoApp</Text>
+      <View style={styles.brandRow}>
+        <BrandWordmark logoSize={40} textSize={28} />
+      </View>
       <Text style={styles.subtitle}>
         Personal & work tasks with comments, status, and AI agent configs.
       </Text>
@@ -67,10 +70,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: colors.background,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: colors.foreground,
+  brandRow: {
+    alignSelf: "center",
     marginBottom: spacing.sm,
   },
   subtitle: {

@@ -3,11 +3,11 @@
 import { RequireAuth } from "@/components/require-auth";
 import { createApiClient } from "@myapp/shared";
 import type {
+  AgentCategory,
   AgentConfig,
   AIProviderId,
   ProviderInfo,
   ReasoningEffort,
-  TodoCategory,
 } from "@myapp/shared";
 import { useCallback, useEffect, useState } from "react";
 
@@ -18,7 +18,7 @@ const emptyForm = {
   provider: "sarvam" as AIProviderId,
   model: "sarvam-30b",
   temperature: 0.5,
-  category: "personal" as TodoCategory,
+  category: "personal" as AgentCategory,
   systemPrompt: "",
   reasoningEffort: "low" as ReasoningEffort,
   isDefault: false,
@@ -35,7 +35,7 @@ export default function SettingsPage() {
 function SettingsContent() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [configs, setConfigs] = useState<AgentConfig[]>([]);
-  const [filter, setFilter] = useState<TodoCategory>("personal");
+  const [filter, setFilter] = useState<AgentCategory>("personal");
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -62,6 +62,13 @@ function SettingsContent() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    const providerInfo = providers.find((p) => p.id === form.provider);
+    if (providerInfo && !providerInfo.configured) {
+      setError(
+        `${providerInfo.name} is not configured. Add an API key in Settings → AI Providers.`
+      );
+      return;
+    }
     setSaving(true);
     setError(undefined);
     try {
@@ -95,13 +102,24 @@ function SettingsContent() {
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
-      <h1 className="mb-2 text-2xl font-semibold">Agent Configurations</h1>
-      <p className="mb-6 text-sm text-[var(--muted)]">
-        Multiple AI agents — separate configs for personal and work tasks.
-      </p>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="mb-2 text-2xl font-semibold">Agent Configurations</h1>
+          <p className="text-sm text-[var(--muted)]">
+            Multiple AI agents — separate configs for personal, work, finances, and health.
+            Switch Sarvam, OpenAI, or Anthropic per agent.
+          </p>
+        </div>
+        <a
+          href="/settings/providers"
+          className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm hover:border-[var(--accent)]"
+        >
+          AI provider keys →
+        </a>
+      </div>
 
       <div className="mb-6 flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
-        {(["personal", "work"] as TodoCategory[]).map((cat) => (
+        {(["personal", "work", "finances", "health"] as AgentCategory[]).map((cat) => (
           <button
             key={cat}
             onClick={() => setFilter(cat)}
@@ -109,7 +127,9 @@ function SettingsContent() {
               filter === cat
                 ? cat === "personal"
                   ? "bg-indigo-600 text-white"
-                  : "bg-amber-600 text-white"
+                  : cat === "work"
+                    ? "bg-amber-600 text-white"
+                    : "bg-emerald-600 text-white"
                 : "text-[var(--muted)]"
             }`}
           >
@@ -158,11 +178,17 @@ function SettingsContent() {
               className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"
             >
               {providers.map((p) => (
-                <option key={p.id} value={p.id}>
+                <option key={p.id} value={p.id} disabled={!p.configured}>
                   {p.name}
+                  {p.configured ? "" : " (not configured)"}
                 </option>
               ))}
             </select>
+            {selectedProvider && !selectedProvider.configured && (
+              <p className="mt-1 text-xs text-amber-300">
+                Add an API key in Settings → AI Providers to use this provider.
+              </p>
+            )}
           </label>
           <label className="block text-sm">
             Model

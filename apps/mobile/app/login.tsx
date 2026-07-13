@@ -1,3 +1,4 @@
+import { BrandWordmark } from "@/components/brand-logo";
 import { createApiClient } from "@myapp/shared";
 import { saveSession } from "@/lib/auth";
 import { getApiBaseUrl } from "@/lib/api";
@@ -41,9 +42,11 @@ export default function LoginScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.brand}>TodoApp</Text>
+      <View style={styles.brandRow}>
+        <BrandWordmark logoSize={36} textSize={22} />
+      </View>
       <Text style={styles.title}>
-        {isSignup ? "Create your account" : "Sign in to TodoApp"}
+        {isSignup ? "Create your account" : "Sign in to My App"}
       </Text>
       <Text style={styles.subtitle}>
         Email and password — no third-party setup required
@@ -111,11 +114,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: spacing.lg,
   },
-  brand: {
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.foreground,
+  brandRow: {
+    alignSelf: "center",
   },
   title: {
     fontSize: 24,

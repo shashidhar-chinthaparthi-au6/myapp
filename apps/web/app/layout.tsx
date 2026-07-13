@@ -5,8 +5,8 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "TodoApp — Personal & Work Tasks",
-  description: "Todo CRUD with personal/work categories, comments, status, and AI agent configs",
+  title: "My App — Personal & Work Tasks",
+  description: "Todos, finances, and AI assistants in one place",
 };
 
 export default function RootLayout({
@@ -15,8 +15,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen antialiased" suppressHydrationWarning>
         <Nav />
         <main>{children}</main>
       </body>

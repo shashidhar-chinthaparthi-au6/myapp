@@ -1,5 +1,5 @@
-import { collectChat, getDefaultProvider, providerRegistry } from "@myapp/ai";
-import { AIPreset, connectDB, Todo, type UserDocument } from "@myapp/db";
+import { getDefaultProviderAsync, providerRegistry } from "@myapp/ai";
+import "@/lib/ai-credentials";
 import type {
   AgentConfig,
   ChatMessage,
@@ -9,7 +9,11 @@ import type {
   TodoStatus,
 } from "@myapp/shared";
 import { createTodoSchema, getOutputTokenLimit } from "@myapp/shared";
+import { AIPreset, connectDB, Todo, type UserDocument } from "@myapp/db";
 import { toTodoResponse } from "./serializers";
+import { runTrackedChat } from "./usage-tracker";
+import { resolveChatUserContent } from "./chat-context";
+import type { ChatAttachmentRef } from "@myapp/shared";
 
 const ASSISTANT_JSON_SCHEMA = `{
   "type": "message" | "mcq" | "create_todo" | "create_todos",
@@ -54,6 +58,7 @@ Rules:
 - Strip progress percentages (e.g. "0%") from titles; keep them in description if useful.
 - After MCQ answers appear in the conversation, proceed toward create_todo or create_todos.
 - Never invent due dates in todo objects; put timing notes in description only.
+- When the user attaches documents, read them carefully and base tasks on that content.
 - Output exactly one JSON object. Never output multiple JSON objects or prose after the JSON.`;
 }
 
@@ -87,30 +92,104 @@ function extractBalancedJson(raw: string, start: number): string | null {
   return null;
 }
 
+function sanitizeJsonCandidate(raw: string): string {
+  return raw
+    .replace(/\u201c|\u201d/g, '"')
+    .replace(/\u2018|\u2019/g, "'")
+    .replace(/,\s*([}\]])/g, "$1")
+    .replace(/:\s*undefined\b/g, ": null")
+    .replace(/:\s*NaN\b/g, ": 0");
+}
+
+function repairTruncatedJson(raw: string): string {
+  let s = raw.trim();
+  const stack: string[] = [];
+  let inString = false;
+  let escape = false;
+
+  for (const char of s) {
+    if (inString) {
+      if (escape) escape = false;
+      else if (char === "\\") escape = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === "{") stack.push("}");
+    else if (char === "[") stack.push("]");
+    else if (char === "}" || char === "]") {
+      if (stack.length && stack[stack.length - 1] === char) stack.pop();
+    }
+  }
+
+  if (inString) s += '"';
+  while (stack.length) s += stack.pop();
+  return s;
+}
+
+function tryParseJson(raw: string): unknown | null {
+  const attempts = [
+    raw,
+    sanitizeJsonCandidate(raw),
+    repairTruncatedJson(raw),
+    sanitizeJsonCandidate(repairTruncatedJson(raw)),
+  ];
+
+  for (const candidate of attempts) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
+  if (!trimmed) throw new Error("Assistant returned empty response");
 
+  const direct = tryParseJson(trimmed);
+  if (direct !== null) return direct;
+
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) {
+    const fromFence = tryParseJson(fenced[1].trim());
+    if (fromFence !== null) return fromFence;
+  }
+
+  let best: unknown | null = null;
+  let bestLen = 0;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const char = trimmed[i];
+    if (char !== "{" && char !== "[") continue;
+    const candidate = extractBalancedJson(trimmed, i);
+    if (!candidate) continue;
+
+    const parsed =
+      tryParseJson(candidate) ??
+      tryParseJson(repairTruncatedJson(candidate));
+
+    if (parsed && typeof parsed === "object" && candidate.length > bestLen) {
+      best = parsed;
+      bestLen = candidate.length;
+    }
+  }
+
+  if (best !== null) return best;
+
+  throw new Error("Assistant returned invalid JSON");
+}
+
+export function tryExtractJsonObject(raw: string): unknown | null {
   try {
-    return JSON.parse(trimmed);
+    return extractJsonObject(raw);
   } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced?.[1]) {
-      return JSON.parse(fenced[1].trim());
-    }
-
-    for (let i = 0; i < trimmed.length; i++) {
-      const char = trimmed[i];
-      if (char !== "{" && char !== "[") continue;
-      const candidate = extractBalancedJson(trimmed, i);
-      if (!candidate) continue;
-      try {
-        return JSON.parse(candidate);
-      } catch {
-        continue;
-      }
-    }
-
-    throw new Error("Assistant returned invalid JSON");
+    return null;
   }
 }
 
@@ -209,22 +288,36 @@ export async function runTodoAssistant(input: {
   user: UserDocument;
   message: string;
   category: TodoCategory;
-  history?: { role: "user" | "assistant"; content: string }[];
+  history?: {
+    role: "user" | "assistant";
+    content: string;
+    attachments?: ChatAttachmentRef[];
+  }[];
+  attachmentIds?: string[];
   mcqAnswer?: { field: string; value: string };
 }): Promise<TodoChatResponse> {
   const config = await resolveAgentConfig(input.user._id.toString(), input.category);
   const provider = config
     ? providerRegistry.getProvider(config.provider)
-    : getDefaultProvider();
+    : await getDefaultProviderAsync();
 
   const model =
     config?.model ??
     provider.models[0]?.id ??
     (provider.id === "sarvam" ? "sarvam-30b" : "claude-3-5-haiku-latest");
 
-  const userContent = input.mcqAnswer
-    ? `${input.message}\n\n[MCQ answer] ${input.mcqAnswer.field}: ${input.mcqAnswer.value}`
-    : input.message;
+  const mcqSuffix = input.mcqAnswer
+    ? `${input.mcqAnswer.field}: ${input.mcqAnswer.value}`
+    : undefined;
+
+  const { userContent, userImages, historyMessages } =
+    await resolveChatUserContent({
+      userId: input.user._id.toString(),
+      message: input.message,
+      attachmentIds: input.attachmentIds,
+      history: input.history,
+      mcqSuffix,
+    });
 
   const messages: ChatMessage[] = [
     {
@@ -234,18 +327,27 @@ export async function runTodoAssistant(input: {
           ? `${config.systemPrompt}\n\n`
           : "") + buildTodoAssistantSystemPrompt(input.category),
     },
-    ...(input.history ?? []).map((turn) => ({
-      role: turn.role,
-      content: turn.content,
-    })),
-    { role: "user", content: userContent },
+    ...historyMessages,
+    {
+      role: "user",
+      content: userContent,
+      images: userImages.length ? userImages : undefined,
+    },
   ];
 
-  const raw = await collectChat(provider, messages, {
+  const raw = await runTrackedChat({
+    userId: input.user._id,
+    provider,
     model,
-    temperature: config?.temperature ?? 0.3,
-    maxTokens: config?.maxTokens ?? getOutputTokenLimit(model, 4096),
-    reasoningEffort: config?.reasoningEffort,
+    messages,
+    options: {
+      model,
+      temperature: config?.temperature ?? 0.3,
+      maxTokens: config?.maxTokens ?? getOutputTokenLimit(model, 4096),
+      reasoningEffort: provider.id === "sarvam" ? undefined : config?.reasoningEffort,
+      reasoningDisabled: provider.id === "sarvam",
+    },
+    feature: "todos",
   });
 
   const parsed = extractJsonObject(raw) as Record<string, unknown>;

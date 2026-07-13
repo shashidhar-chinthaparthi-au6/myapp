@@ -2,6 +2,7 @@ import { AIPreset } from "@myapp/db";
 import { getOutputTokenLimit, updatePresetSchema } from "@myapp/shared";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
+import { assertProviderConfigured } from "@/lib/provider-config";
 import { toPresetResponse } from "@/lib/serializers";
 
 type Params = { params: Promise<{ id: string }> };
@@ -23,6 +24,10 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const input = parsed.data;
+
+    if (input.provider) {
+      assertProviderConfigured(input.provider);
+    }
 
     const existing = await AIPreset.findOne({ _id: id, userId: user._id });
     if (!existing) {

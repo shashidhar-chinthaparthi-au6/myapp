@@ -13,6 +13,8 @@ export interface ChatOptions {
   temperature?: number;
   maxTokens?: number;
   reasoningEffort?: ReasoningEffort;
+  /** Sarvam: pass reasoning_effort=null so output goes to content (required for JSON tasks). */
+  reasoningDisabled?: boolean;
 }
 
 export interface AIProvider {
@@ -28,5 +30,6 @@ export interface AIProvider {
 
 export interface ProviderRegistry {
   listProviders(): ProviderInfo[];
+  listProvidersAsync(): Promise<ProviderInfo[]>;
   getProvider(id: AIProviderId): AIProvider;
 }
